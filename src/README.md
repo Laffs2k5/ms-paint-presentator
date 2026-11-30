@@ -174,6 +174,9 @@ a WPF thread of its own; the controller on the thread pool.
 - **Choosing a tool does not reliably commit a text box** (E27): the text
   was dropped in some runs. The painter commits with a pen tap outside the
   box first.
+- **Back-to-back pen strokes can be lost** on a slower machine (a
+  Windows 365 Cloud PC, E28): the title came out with whole letters missing.
+  The pen rests 20 ms after every stroke.
 - **Paint keeps the Text font and its size** across sessions. The painter
   records both before changing them and puts them back after the show; a
   show that dies half way is put right by the next one (or by `doctor`).
