@@ -1313,3 +1313,56 @@ monitors at 100%.
   looked like "no picker on return". The harness now waits on stdout alone,
   keeps the whole log (`--log`), and the soak should outlast the change
   (`--soak 130` for a 20 s change).
+
+## E28. Lost letters on a Windows 365 Cloud PC (2026-11-30): **a 20 ms rest after each stroke**
+
+The first shows on a Windows 365 Cloud PC (Windows 11 Enterprise build 26300,
+x64, 8 cores, no GPU: Hyper-V and Remote Display adapters; Paint
+11.2609.441.0; presenting on a 2560×1440 display at 100%) drew the loading
+painting's title with **whole letters missing**. A missing letter left a dot
+or a short dash where it should have been, so its pen went down and Paint kept
+almost nothing of the stroke. Every other step of the painting came out
+whole. How many letters went missing varied from run to run.
+
+The title is the painting's fastest step: one stroke per letter outline (35–38
+strokes for a two-line title of 29 characters, about 6,900 points), drawn
+within a 3 s budget. That is below the pen's 1 ms floor (E15), so points are
+thinned and drawn about 1.3 ms apart, and each stroke starts the moment the
+last one was lifted. On the laptop in E15, 12 strokes back to back all
+landed.
+
+Method: the title's budget and a rest after pen-down and after pen-up were
+made settable for the experiment only (not kept). Demo mode with that title,
+`--auto --seed 1..5 --snapshot`, so every setting drew the very same strokes,
+then the title band of each snapshot was compared by eye.
+
+| Setting | Title took | Runs with every letter |
+|---|---|---|
+| As released: 3 s, no rests | 3.7 s | **1 of 6** (up to 6 letters lost in one run) |
+| 3 s, 30 ms rest after pen-down and after pen-up | 6.3 s | 5 of 5 |
+| 3 s, 30 ms after pen-down only | about 5 s | 5 of 5 |
+| 3 s, 30 ms after pen-up only | about 5 s | 5 of 5 |
+| 3 s, 10 ms after pen-down and after pen-up | about 5 s | 5 of 5 |
+| 6 s budget (0.87 ms a point before thinning) | 6.7 s | 5 of 5 |
+| 12 s budget (1.7 ms a point, no thinning) | 12.7 s | 5 of 5 |
+| 6 s, 20 ms after pen-down and after pen-up | 9.0 s | 5 of 5 |
+| **As fixed:** 3 s, 20 ms after every lift | 4.7 s | **5 of 5** |
+
+- **What loses letters is the gap between strokes, not the speed within
+  one.** A rest on either side of the lift was enough at the old speed.
+- **The fix: [`SyntheticPen.Stroke`](../src/Presenter.Windows/SyntheticPen.cs)
+  rests 20 ms after every lift**, the total of the cheapest setting that kept
+  every letter. It costs about 1 s on the title, less elsewhere. With it,
+  a show of a real 41-slide PowerPoint deck under `--verify --auto` drew the
+  whole title, and every slide change was confirmed (median 174 ms).
+- **Not this bug, also seen here:** `doctor`'s calibration paste fails on this
+  Cloud PC, 10,449 of 2,402,758 pixels off, with the released v0.1.1 as with
+  the fix; `--verify` reads 99.2–99.8 % a slide, not the laptop's pixel-exact
+  frames. Not investigated yet.
+- **The stray straight lines between letters are not this bug.** The title
+  leaves the pen down between two letters on purpose, about one time in eight
+  ("the pen forgot to lift").
+- **A locked screen stops everything:** while a Cloud PC sat locked, the pen
+  was refused (`InjectSyntheticPointerInput failed`) and a screen grab threw
+  "The handle is invalid", which ended the presenter with an unhandled
+  exception. A batch of runs has to keep the session unlocked.
