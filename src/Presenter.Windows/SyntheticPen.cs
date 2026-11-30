@@ -8,7 +8,9 @@ namespace Presenter.Windows;
 /// A synthetic pen (E15): strokes land exactly where sent, live, with
 /// pressure, and the mouse cursor stays where the speaker left it. Paint needs
 /// at least about 1 ms between points, and drops the last segment of a stroke
-/// (E27), so <see cref="Stroke"/> sends the end point twice.
+/// (E27), so <see cref="Stroke"/> sends the end point twice. A stroke put
+/// down right after the last one was lifted can be lost on a slower machine
+/// (a Windows 365 Cloud PC, E28), so each stroke ends with a short pause.
 /// </summary>
 public sealed unsafe class SyntheticPen : IDisposable
 {
@@ -51,6 +53,11 @@ public sealed unsafe class SyntheticPen : IDisposable
     [DllImport("user32.dll", SetLastError = true)] private static extern bool InjectSyntheticPointerInput(nint device, POINTER_TYPE_INFO* info, uint count);
     [DllImport("user32.dll")] private static extern void DestroySyntheticPointerDevice(nint device);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+
+    /// <summary>The pause after each stroke is lifted (E28): back-to-back
+    /// strokes lost whole letters of the title on a Cloud PC; 10 ms after
+    /// the lift and 10 ms after the next pen-down kept all of them.</summary>
+    public const int GapAfterStrokeMs = 20;
 
     private readonly nint _device;
     private readonly int _vx, _vy;
@@ -102,7 +109,8 @@ public sealed unsafe class SyntheticPen : IDisposable
     /// cancel the pen's contact mid-stroke (another window taking the
     /// foreground, say), after which a move is refused with "invalid
     /// parameter": the pen then goes down again where it is, once per
-    /// stroke. It is always lifted at the end.</summary>
+    /// stroke. It is always lifted at the end, then rests for
+    /// <see cref="GapAfterStrokeMs"/>.</summary>
     public void Stroke(IReadOnlyList<(int X, int Y)> points, double intervalMs, CancellationToken ct = default)
     {
         if (points.Count == 0) return;
@@ -138,6 +146,7 @@ public sealed unsafe class SyntheticPen : IDisposable
         finally
         {
             try { PenUp(last.X, last.Y); } catch (Win32Exception) { }  // lifted whatever happened
+            Thread.Sleep(GapAfterStrokeMs);  // before the next stroke goes down (E28)
         }
     }
 
